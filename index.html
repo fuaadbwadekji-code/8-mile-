@@ -1,0 +1,2344 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>Life Quest</title>
+<link rel="manifest" href="manifest.json" />
+<meta name="theme-color" content="#020204" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="apple-mobile-web-app-title" content="Life Quest" />
+<style>
+  html, body {
+    margin: 0; padding: 0; background: #000;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior: none;
+  }
+  #root {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator { filter: invert(1); opacity: 0.6; }
+</style>
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel" data-presets="react">
+// Polyfill window.storage (artifact-only API) using browser localStorage,
+// so the exact same app code works standalone outside Claude.ai.
+const { useState } = React;
+if (!window.storage) {
+  window.storage = {
+    async get(key, shared) {
+      const raw = localStorage.getItem(key);
+      if (raw === null) throw new Error("key not found");
+      return { key, value: raw, shared: !!shared };
+    },
+    async set(key, value, shared) {
+      localStorage.setItem(key, value);
+      return { key, value, shared: !!shared };
+    },
+    async delete(key, shared) {
+      localStorage.removeItem(key);
+      return { key, deleted: true, shared: !!shared };
+    },
+    async list(prefix, shared) {
+      const keys = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!prefix || k.startsWith(prefix)) keys.push(k);
+      }
+      return { keys, prefix, shared: !!shared };
+    },
+  };
+}
+// Inline SVG icons replacing lucide-react (no CDN dependency, exact visual match)
+function makeIcon(pathD, viewBox = "0 0 24 24") {
+  return function Icon({ size = 24, color = "currentColor", strokeWidth = 2, style = {}, ...props }) {
+    return (
+      <svg
+        width={size} height={size} viewBox={viewBox} fill="none"
+        stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round"
+        style={{ display: "block", ...style }}
+        {...props}
+      >
+        <path d={pathD} />
+      </svg>
+    );
+  };
+}
+
+const Home = makeIcon("M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1Z");
+const Compass = makeIcon("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20ZM16 8l-2.5 6.5L8 17l2.5-6.5Z");
+const CheckCircle = makeIcon("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20Zm-1.2 14.4-3.6-3.6 1.4-1.4 2.2 2.2 5-5 1.4 1.4Z");
+const Gift = makeIcon("M20 12v9H4v-9M2 7h20v5H2zM12 22V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7Zm0 0h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7Z");
+const User = makeIcon("M20 21v-1.5a4.5 4.5 0 0 0-4.5-4.5h-7A4.5 4.5 0 0 0 4 19.5V21M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Z");
+const Bell = makeIcon("M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9ZM13.7 21a2 2 0 0 1-3.4 0");
+const Settings = makeIcon("M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7ZM19.4 13a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V19a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H4a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H10a1.7 1.7 0 0 0 1-1.5V4a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.6 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V10a1.7 1.7 0 0 0 1.5 1H20a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.6 1Z");
+const ChevronRight = makeIcon("m9 18 6-6-6-6");
+const Plus = makeIcon("M12 5v14M5 12h14");
+const Check = makeIcon("M20 6 9 17l-5-5");
+const ArrowLeft = makeIcon("M19 12H5m7-7-7 7 7 7");
+
+// ============ SUPABASE CONFIG (REST API via fetch — no SDK needed in artifacts) ============
+const SUPABASE_URL = "https://gjxhtrrcwoqamsscwtvz.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_NP6_5nG2VnBTAQ_9D83i1w_BfxAX5h1";
+const SUPABASE_AUTH_STORAGE_KEY = "life-quest-supabase-session";
+
+// Minimal Supabase REST + Auth client using fetch (works in any browser context)
+const supa = {
+  session: null,
+
+  async _loadSession() {
+    try {
+      if (window.storage && window.storage.get) {
+        const result = await window.storage.get(SUPABASE_AUTH_STORAGE_KEY, false);
+        if (result && result.value) {
+          this.session = JSON.parse(result.value);
+          return this.session;
+        }
+      }
+    } catch (e) { /* no saved session yet */ }
+    return null;
+  },
+
+  async _saveSession(session) {
+    this.session = session;
+    try {
+      if (window.storage && window.storage.set) {
+        await window.storage.set(SUPABASE_AUTH_STORAGE_KEY, JSON.stringify(session), false);
+      }
+    } catch (e) {
+      console.error("Failed to persist session:", e);
+    }
+  },
+
+  // Sign in anonymously if no valid session exists yet; reuse saved session otherwise.
+  async ensureSession() {
+    const existing = await this._loadSession();
+    if (existing && existing.access_token && existing.user) {
+      return existing;
+    }
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: SUPABASE_ANON_KEY,
+      },
+      body: JSON.stringify({}), // empty body -> anonymous sign-in on Supabase
+    });
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Anonymous sign-in failed: ${res.status} ${text}`);
+    }
+    const data = await res.json();
+    const session = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token,
+      user: data.user,
+    };
+    await this._saveSession(session);
+    return session;
+  },
+
+  authHeaders() {
+    const token = this.session && this.session.access_token ? this.session.access_token : SUPABASE_ANON_KEY;
+    return {
+      "Content-Type": "application/json",
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${token}`,
+    };
+  },
+
+  get userId() {
+    return this.session && this.session.user ? this.session.user.id : null;
+  },
+
+  // ---- Generic REST helpers (PostgREST) ----
+  async select(table, query = "") {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}${query ? `?${query}` : ""}`, {
+      headers: this.authHeaders(),
+    });
+    if (!res.ok) throw new Error(`select ${table} failed: ${res.status} ${await res.text()}`);
+    return res.json();
+  },
+
+  async insert(table, rows) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}`, {
+      method: "POST",
+      headers: { ...this.authHeaders(), Prefer: "return=representation" },
+      body: JSON.stringify(rows),
+    });
+    if (!res.ok) throw new Error(`insert ${table} failed: ${res.status} ${await res.text()}`);
+    return res.json();
+  },
+
+  async update(table, query, patch) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, {
+      method: "PATCH",
+      headers: { ...this.authHeaders(), Prefer: "return=representation" },
+      body: JSON.stringify(patch),
+    });
+    if (!res.ok) throw new Error(`update ${table} failed: ${res.status} ${await res.text()}`);
+    return res.json();
+  },
+
+  async upsert(table, rows, onConflict) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}${onConflict ? `?on_conflict=${onConflict}` : ""}`, {
+      method: "POST",
+      headers: { ...this.authHeaders(), Prefer: "resolution=merge-duplicates,return=representation" },
+      body: JSON.stringify(rows),
+    });
+    if (!res.ok) throw new Error(`upsert ${table} failed: ${res.status} ${await res.text()}`);
+    return res.json();
+  },
+
+  async delete(table, query) {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?${query}`, {
+      method: "DELETE",
+      headers: this.authHeaders(),
+    });
+    if (!res.ok) throw new Error(`delete ${table} failed: ${res.status} ${await res.text()}`);
+    return true;
+  },
+};
+
+// ============ AVATAR IMAGES (embedded) ============
+const AVATAR_FACE = "data:image/png;base64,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";
+
+// ============ AVATAR LAYER IMAGES (Body & Outfit tiers, embedded) ============
+
+
+
+// ============ COLORS (sampled precisely from reference image) ============
+// ============ DEFAULT CONFIG (colors, titles, emoji — all editable in Settings) ============
+const defaultConfig = {
+  onboarded: false,
+  colors: {
+    bg: "#020204",
+    cardBg: "#0a0b15",
+    cardBg2: "#0e0f22",
+    border: "rgba(255,255,255,0.07)",
+    purple: "#6d32e1",
+    cyan: "#3aa0f9",
+    green: "#3ecf6e",
+    orange: "#ff8a3d",
+    textMuted: "#8a87a0",
+    textWhite: "#f5f3fa",
+  },
+  titles: {
+    appName: "Level Quest",
+    homeGreeting: "Today's Quests",
+    questsScreen: "Quests",
+    habitsScreen: "Habits",
+    rewardsScreen: "Rewards",
+    profileScreen: "Your Progress",
+    mountainTitle: "Climb",
+    nextRewardLabel: "Next Reward",
+  },
+  profile: {
+    name: "",
+    goals: [],          // selected onboarding goals, e.g. ["Health & Fitness", "Study"]
+    habitTarget: 0,      // how many habits they intend to track
+    level: 1,
+    xp: 0,
+    xpToNext: 100,
+    xpProgressLabel: "0 / 100 XP",
+    streak: 0,
+    points: 0,
+    stats: { strength: 50, focus: 50, discipline: 50, energy: 50 },
+    nextReward: "",
+    nextRewardProgress: 0,
+  },
+  tasks: [],
+  habits: [],
+  quests: [],
+  rewardsList: [],
+  moods: [
+    { id: "bad", emoji: "😠", color: "#af403b" },
+    { id: "normal", emoji: "😐", color: "#c38f30" },
+    { id: "good", emoji: "🙂", color: "#5fb84a" },
+    { id: "strong", emoji: "😎", color: "#6235bf" },
+  ],
+};
+
+// Deep clone helper (avoid mutating defaults)
+function cloneConfig(cfg) {
+  return JSON.parse(JSON.stringify(cfg));
+}
+
+// ============ CONFIG CONTEXT ============
+const ConfigContext = React.createContext({ config: defaultConfig, updateConfig: () => {}, resetConfig: () => {} });
+function useConfig() {
+  return React.useContext(ConfigContext);
+}
+
+// Derived "C" style colors object for convenient access: C(config) -> colors + computed gradients
+function deriveColors(colors) {
+  return {
+    ...colors,
+    gradient: `linear-gradient(90deg, ${colors.purple} 0%, ${colors.cyan} 100%)`,
+    ringGradient: `linear-gradient(135deg, ${colors.cyan} 0%, #d38eee 60%, ${colors.purple} 100%)`,
+    tabActive: `linear-gradient(90deg, ${colors.purple} 0%, ${colors.purple} 100%)`,
+  };
+}
+
+
+
+// ============ SHARED UI ============
+function ProgressBar({ value, h = 7, solid = false }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  return (
+    <div style={{ height: h, background: "rgba(255,255,255,0.08)", borderRadius: 99, overflow: "hidden" }}>
+      <div
+        style={{
+          width: `${Math.min(100, Math.max(0, value))}%`,
+          height: "100%",
+          background: solid ? C.purple : C.gradient,
+          borderRadius: 99,
+          transition: "width 0.6s cubic-bezier(0.4,0,0.2,1)",
+        }}
+      />
+    </div>
+  );
+}
+
+function Card({ children, style = {}, onClick }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        background: C.cardBg,
+        border: `1px solid ${C.border}`,
+        borderRadius: 18,
+        padding: 16,
+        cursor: onClick ? "pointer" : "default",
+        transition: "transform 0.15s ease, background 0.15s ease",
+        ...style,
+      }}
+      onMouseDown={(e) => { if (onClick) e.currentTarget.style.transform = "scale(0.985)"; }}
+      onMouseUp={(e) => { if (onClick) e.currentTarget.style.transform = "scale(1)"; }}
+      onMouseLeave={(e) => { if (onClick) e.currentTarget.style.transform = "scale(1)"; }}
+    >
+      {children}
+    </div>
+  );
+}
+
+// ============ BOTTOM SHEET (iOS-style modal) ============
+function BottomSheet({ open, onClose, title, children }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  const [render, setRender] = React.useState(open);
+  const [visible, setVisible] = React.useState(false);
+
+  React.useEffect(() => {
+    if (open) {
+      setRender(true);
+      requestAnimationFrame(() => requestAnimationFrame(() => setVisible(true)));
+    } else {
+      setVisible(false);
+      const t = setTimeout(() => setRender(false), 320);
+      return () => clearTimeout(t);
+    }
+  }, [open]);
+
+  if (!render) return null;
+
+  return (
+    <div
+      style={{
+        position: "absolute", inset: 0, zIndex: 500,
+        background: visible ? "rgba(0,0,0,0.55)" : "rgba(0,0,0,0)",
+        transition: "background 0.32s cubic-bezier(.32,.72,0,1)",
+        display: "flex", alignItems: "flex-end", borderRadius: 32, overflow: "hidden",
+      }}
+      onClick={onClose}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          width: "100%", maxHeight: "88%", background: C.cardBg2 || C.cardBg,
+          borderTopLeftRadius: 26, borderTopRightRadius: 26,
+          transform: visible ? "translateY(0)" : "translateY(100%)",
+          transition: "transform 0.38s cubic-bezier(.32,.72,0,1)",
+          boxShadow: "0 -10px 40px rgba(0,0,0,0.5)",
+          display: "flex", flexDirection: "column", overflow: "hidden",
+        }}
+      >
+        <div style={{ display: "flex", justifyContent: "center", padding: "10px 0 4px" }}>
+          <div style={{ width: 36, height: 4, borderRadius: 99, background: "rgba(255,255,255,0.2)" }} />
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 18px 14px" }}>
+          <div style={{ fontWeight: 700, color: "#fff", fontSize: 16 }}>{title}</div>
+          <button
+            onClick={onClose}
+            style={{
+              width: 28, height: 28, borderRadius: 99, border: "none", background: "rgba(255,255,255,0.08)",
+              color: "#cfc9e0", fontSize: 15, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+            }}
+          >
+            ✕
+          </button>
+        </div>
+        <div style={{ overflowY: "auto", padding: "0 18px 24px", flex: 1 }}>{children}</div>
+      </div>
+    </div>
+  );
+}
+
+// ============ SHARED FORM INPUTS ============
+function FieldLabel({ children }) {
+  return <div style={{ fontSize: 11.5, color: "#8a87a0", marginBottom: 6, marginTop: 14, fontWeight: 600 }}>{children}</div>;
+}
+
+function FieldInput({ value, onChange, placeholder, type = "text", style = {} }) {
+  return (
+    <input
+      type={type}
+      value={value}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+      style={{
+        width: "100%", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.1)",
+        borderRadius: 11, padding: "11px 13px", color: "#fff", fontSize: 14, outline: "none",
+        transition: "border-color 0.15s ease", ...style,
+      }}
+      onFocus={(e) => (e.target.style.borderColor = "rgba(141,82,255,0.6)")}
+      onBlur={(e) => (e.target.style.borderColor = "rgba(255,255,255,0.1)")}
+    />
+  );
+}
+
+function SegmentedControl({ options, value, onChange }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  return (
+    <div style={{ display: "flex", gap: 6, background: "rgba(255,255,255,0.04)", borderRadius: 11, padding: 4 }}>
+      {options.map((opt) => (
+        <button
+          key={opt.value}
+          onClick={() => onChange(opt.value)}
+          style={{
+            flex: 1, padding: "9px 0", borderRadius: 8, fontSize: 12.5, fontWeight: 600,
+            border: "none", cursor: "pointer",
+            background: value === opt.value ? C.tabActive : "transparent",
+            color: value === opt.value ? "#fff" : "#9b97ad",
+            transition: "background 0.18s ease, color 0.18s ease",
+          }}
+        >
+          {opt.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function PrimaryButton({ children, onClick, disabled }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  const [pressed, setPressed] = React.useState(false);
+  return (
+    <button
+      onClick={onClick}
+      disabled={disabled}
+      onMouseDown={() => setPressed(true)}
+      onMouseUp={() => setPressed(false)}
+      onMouseLeave={() => setPressed(false)}
+      style={{
+        width: "100%", padding: "14px 0", borderRadius: 14, border: "none",
+        background: disabled ? "rgba(255,255,255,0.08)" : C.gradient,
+        color: disabled ? "#6b6878" : "#fff", fontWeight: 700, fontSize: 14.5,
+        cursor: disabled ? "default" : "pointer",
+        transform: pressed && !disabled ? "scale(0.97)" : "scale(1)",
+        transition: "transform 0.12s ease",
+        marginTop: 20,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+// Toast for general feedback (e.g. "Habit added", "Reward redeemed")
+function FeedbackToast({ text, icon, onDone }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  React.useEffect(() => {
+    const t = setTimeout(onDone, 1700);
+    return () => clearTimeout(t);
+  }, [onDone]);
+  return (
+    <div
+      style={{
+        position: "absolute", bottom: 90, left: "50%", transform: "translateX(-50%)",
+        background: "rgba(20,18,32,0.95)", border: `1px solid ${C.border}`,
+        color: "#fff", padding: "10px 18px", borderRadius: 99,
+        fontWeight: 600, fontSize: 12.5, boxShadow: "0 10px 30px rgba(0,0,0,0.4)",
+        zIndex: 400, display: "flex", alignItems: "center", gap: 8,
+        animation: "popIn 0.3s ease",
+      }}
+    >
+      <span>{icon}</span>
+      <span>{text}</span>
+    </div>
+  );
+}
+
+function NavBar({ active, setActive }) {
+  const items = [
+    { id: "home", label: "Home", icon: Home },
+    { id: "quests", label: "Quests", icon: Compass },
+    { id: "habits", label: "Habits", icon: CheckCircle },
+    { id: "rewards", label: "Rewards", icon: Gift },
+    { id: "profile", label: "Profile", icon: User },
+    { id: "settings", label: "Settings", icon: Settings },
+  ];
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  return (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-around",
+        padding: "12px 4px",
+        background: "#05060d",
+        borderTop: `1px solid ${C.border}`,
+      }}
+    >
+      {items.map((it) => {
+        const Icon = it.icon;
+        const isActive = active === it.id;
+        return (
+          <button
+            key={it.id}
+            onClick={() => setActive(it.id)}
+            style={{
+              background: "none", border: "none", display: "flex", flexDirection: "column",
+              alignItems: "center", gap: 4, color: isActive ? C.purple : "#5e5b72",
+              fontSize: 10.5, cursor: "pointer", padding: "2px 8px", fontWeight: isActive ? 600 : 400,
+            }}
+          >
+            <Icon size={19} strokeWidth={isActive ? 2.3 : 1.8} />
+            {it.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function XpToast({ amount, onDone }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  React.useEffect(() => {
+    const t = setTimeout(onDone, 1300);
+    return () => clearTimeout(t);
+  }, [onDone]);
+  return (
+    <div
+      style={{
+        position: "absolute", top: 16, left: "50%", transform: "translateX(-50%)",
+        background: C.gradient, color: "#fff", padding: "9px 18px", borderRadius: 99,
+        fontWeight: 700, fontSize: 13, boxShadow: "0 8px 20px rgba(145,51,236,0.45)",
+        zIndex: 100, animation: "popIn 0.3s ease",
+      }}
+    >
+      ✨ +{amount} XP
+    </div>
+  );
+}
+
+function LevelUpOverlay({ level, onClose }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  return (
+    <div
+      style={{
+        position: "absolute", inset: 0, background: "rgba(2,2,4,0.88)", display: "flex",
+        alignItems: "center", justifyContent: "center", zIndex: 200, borderRadius: 28,
+      }}
+      onClick={onClose}
+    >
+      <div style={{ textAlign: "center", animation: "levelPop 0.45s cubic-bezier(.2,1.4,.4,1)" }}>
+        <div style={{ fontSize: 54 }}>🎉</div>
+        <div style={{ fontSize: 13, color: C.purple, fontWeight: 700, letterSpacing: 1.5 }}>LEVEL UP</div>
+        <div style={{ fontSize: 42, fontWeight: 800, color: "#fff" }}>Level {level}</div>
+        <div style={{ color: C.textMuted, fontSize: 12, marginTop: 8 }}>Tap to continue</div>
+      </div>
+    </div>
+  );
+}
+
+// ============ NOTIFICATIONS PANEL ============
+function NotificationsSheet({ open, onClose, notifications }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  return (
+    <BottomSheet open={open} onClose={onClose} title="Notifications">
+      {notifications.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "30px 0", color: "#5e5b72", fontSize: 13 }}>
+          You're all caught up 🎉
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8, paddingBottom: 10 }}>
+          {notifications.map((n, i) => (
+            <div key={i} style={{ display: "flex", gap: 10, padding: "11px 12px", borderRadius: 13, background: "rgba(255,255,255,0.04)" }}>
+              <div style={{ fontSize: 18 }}>{n.icon}</div>
+              <div style={{ flex: 1 }}>
+                <div style={{ color: "#fff", fontSize: 13, fontWeight: 600 }}>{n.title}</div>
+                <div style={{ color: C.textMuted, fontSize: 11.5, marginTop: 2 }}>{n.body}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </BottomSheet>
+  );
+}
+
+// ============ HOME SCREEN ============
+function HomeScreen({ tasks, onCompleteTask, onAddTask, mood, onSelectMood }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  const profile = config.profile;
+  const moods = config.moods;
+  const doneCount = tasks.filter((t) => t.done).length;
+  const [sheetOpen, setSheetOpen] = React.useState(false);
+  const [notifOpen, setNotifOpen] = React.useState(false);
+
+  const pendingTasks = tasks.filter((t) => !t.done);
+  const notifications = pendingTasks.slice(0, 5).map((t) => ({
+    icon: t.icon || "📝",
+    title: `Pending: ${t.title}`,
+    body: `+${t.xp} XP waiting for you`,
+  }));
+
+  return (
+    <div style={{ padding: "18px 16px 8px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div
+            style={{
+              width: 40, height: 40, borderRadius: "50%", overflow: "hidden",
+              border: `1px solid ${C.border}`, flexShrink: 0,
+            }}
+          >
+            <img src={AVATAR_FACE} alt="Avatar" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+          </div>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: 14.5, color: C.textWhite }}>Good Morning, {profile.name || "there"}! 👋</div>
+            <div style={{ fontSize: 11.5, color: C.textMuted }}>Ready to level up today?</div>
+          </div>
+        </div>
+        <button
+          onClick={() => setNotifOpen(true)}
+          style={{ position: "relative", padding: 6, background: "none", border: "none", cursor: "pointer", display: "flex" }}
+        >
+          <Bell size={19} color="#cfc9e0" />
+          {notifications.length > 0 && (
+            <div style={{ position: "absolute", top: 4, right: 4, width: 7, height: 7, borderRadius: 99, background: "#ff5e9e" }} />
+          )}
+        </button>
+      </div>
+
+      <Card style={{ marginBottom: 14 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
+          <div>
+            <div style={{ fontSize: 13, color: C.textMuted, marginBottom: 2 }}>Level</div>
+            <div style={{ fontSize: 34, fontWeight: 800, color: "#fff" }}>{profile.level}</div>
+          </div>
+          <div style={{ position: "relative", width: 92, height: 92, flexShrink: 0 }}>
+            <svg width="92" height="92" viewBox="0 0 92 92">
+              <circle cx="46" cy="46" r="40" stroke="rgba(255,255,255,0.06)" strokeWidth="6" fill="none" />
+              <circle
+                cx="46" cy="46" r="40" stroke="url(#ringGrad)" strokeWidth="6" fill="none"
+                strokeDasharray={2 * Math.PI * 40}
+                strokeDashoffset={2 * Math.PI * 40 * (1 - profile.xp / profile.xpToNext)}
+                strokeLinecap="round" transform="rotate(-90 46 46)"
+              />
+              <defs>
+                <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#3aa0f9" />
+                  <stop offset="55%" stopColor="#d38eee" />
+                  <stop offset="100%" stopColor="#6d32e1" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <div style={{ position: "absolute", inset: 6, borderRadius: "50%", overflow: "hidden" }}>
+              <img src={AVATAR_FACE} alt="Avatar" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+            </div>
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <div style={{ fontSize: 13, color: C.textMuted, marginBottom: 2 }}>XP</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#fff" }}>{profile.xp.toLocaleString()}</div>
+          </div>
+        </div>
+        <div style={{ marginTop: 16 }}>
+          <ProgressBar value={(profile.xp / profile.xpToNext) * 100} />
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 7, fontSize: 11.5, color: C.textMuted }}>
+            <span>Until Level {profile.level + 1}</span>
+            <span>{profile.xpProgressLabel}</span>
+          </div>
+        </div>
+      </Card>
+
+      <Card style={{ marginBottom: 14 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, color: "#fff", fontSize: 14.5 }}>
+            🔥 {profile.streak} Day Streak
+          </div>
+          <span style={{ fontSize: 12, color: C.textMuted }}>Keep it up!</span>
+        </div>
+        <div style={{ fontSize: 12, color: C.textMuted, marginBottom: 10 }}>Mood of the day</div>
+        <div style={{ display: "flex", gap: 14, justifyContent: "space-between" }}>
+          {moods.map((m) => {
+            const isSel = mood === m.id;
+            return (
+              <button
+                key={m.id}
+                onClick={() => onSelectMood(m.id)}
+                style={{
+                  width: 50, height: 50, borderRadius: "50%", fontSize: 22, cursor: "pointer",
+                  border: "none",
+                  background: m.color,
+                  boxShadow: isSel ? `0 0 0 2px ${m.color}, 0 0 18px 4px ${m.color}` : "none",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  transition: "all 0.2s ease",
+                }}
+              >
+                {m.emoji}
+              </button>
+            );
+          })}
+        </div>
+      </Card>
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+        <div style={{ fontWeight: 700, color: "#fff", fontSize: 15 }}>{config.titles.homeGreeting}</div>
+        <div style={{ fontSize: 12, color: C.textMuted }}>{doneCount}/{tasks.length} completed</div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
+        {tasks.length === 0 && (
+          <div style={{ textAlign: "center", padding: "28px 0", color: "#5e5b72", fontSize: 13 }}>
+            No quests yet — add your first task 👇
+          </div>
+        )}
+        {tasks.map((t) => (
+          <Card key={t.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "13px 14px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <div style={{ fontSize: 19 }}>{t.icon}</div>
+              <div>
+                <div style={{ fontSize: 13.5, color: "#fff", fontWeight: 600 }}>{t.title}</div>
+                <div style={{ fontSize: 11, color: "#7b78ff" }}>+{t.xp} XP</div>
+              </div>
+            </div>
+            <button
+              onClick={() => !t.done && onCompleteTask(t.id)}
+              style={{
+                width: 25, height: 25, borderRadius: 99, border: t.done ? "none" : "1.5px solid rgba(255,255,255,0.18)",
+                cursor: t.done ? "default" : "pointer",
+                background: t.done ? C.gradient : "transparent",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                transition: "background 0.2s ease",
+              }}
+            >
+              {t.done && <Check size={14} color="#fff" strokeWidth={3} />}
+            </button>
+          </Card>
+        ))}
+      </div>
+
+      <button
+        onClick={() => setSheetOpen(true)}
+        style={{
+          width: "100%", padding: "13px 0", borderRadius: 14, border: `1.5px dashed ${C.border}`, cursor: "pointer",
+          background: "rgba(255,255,255,0.02)", color: "#9b97ad", fontWeight: 600, fontSize: 13,
+          display: "flex", alignItems: "center", justifyContent: "center", gap: 7,
+          transition: "transform 0.15s ease, background 0.15s ease",
+        }}
+        onMouseDown={(e) => (e.currentTarget.style.transform = "scale(0.98)")}
+        onMouseUp={(e) => (e.currentTarget.style.transform = "scale(1)")}
+      >
+        <Plus size={15} /> Add Task
+      </button>
+
+      <AddTaskSheet open={sheetOpen} onClose={() => setSheetOpen(false)} onAdd={onAddTask} />
+      <NotificationsSheet open={notifOpen} onClose={() => setNotifOpen(false)} notifications={notifications} />
+    </div>
+  );
+}
+
+// ============ MOUNTAIN PROGRESS / PROFILE SCREEN ============
+const MOUNTAIN_PATH = "M10,240 L70,160 L110,190 L160,100 L200,140 L260,40 L300,90 L340,20 L390,70 L390,240 Z";
+const TRAIL_PATH = "M30,235 C80,210 90,180 130,175 C170,170 175,140 210,130 C250,118 255,95 285,85 C310,76 320,55 340,25";
+
+function getPointOnPath(pathEl, percent) {
+  if (!pathEl) return { x: 30, y: 235 };
+  const length = pathEl.getTotalLength();
+  return pathEl.getPointAtLength(length * percent);
+}
+
+function MountainClimb({ percent, level }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  const pathRef = React.useRef(null);
+  const [pos, setPos] = React.useState({ x: 30, y: 235 });
+  const [milestones, setMilestones] = React.useState([]);
+
+  React.useEffect(() => {
+    if (pathRef.current) {
+      setPos(getPointOnPath(pathRef.current, percent / 100));
+      setMilestones(
+        [0.25, 0.5, 0.75].map((m) => ({
+          ...getPointOnPath(pathRef.current, m),
+          reached: percent / 100 >= m,
+        }))
+      );
+    }
+  }, [percent]);
+
+  return (
+    <Card>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
+        <span style={{ color: "#fff", fontWeight: 700, fontSize: 15 }}>Level {level} {config.titles.mountainTitle}</span>
+        <span style={{ color: C.textMuted, fontSize: 12 }}>{percent}% to the peak</span>
+      </div>
+      <svg width="100%" height="170" viewBox="0 0 400 260" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <linearGradient id="mtnGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#4a2a8a" />
+            <stop offset="100%" stopColor="#160e2e" />
+          </linearGradient>
+          <radialGradient id="markerGlow" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#c084fc" stopOpacity="0.9" />
+            <stop offset="100%" stopColor="#c084fc" stopOpacity="0" />
+          </radialGradient>
+        </defs>
+        <path d={MOUNTAIN_PATH} fill="url(#mtnGrad)" stroke="#7b3ff0" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M340,20 L322,42 L358,42 Z" fill="#f3eaff" />
+        <path ref={pathRef} d={TRAIL_PATH} fill="none" stroke="#3aa0f9" strokeWidth="2.5" strokeDasharray="1 7" strokeLinecap="round" opacity="0.85" />
+        {milestones.map((m, i) => (
+          <circle key={i} cx={m.x} cy={m.y} r="4" fill={m.reached ? "#3aa0f9" : "#2a2540"} stroke="#0b0c1a" strokeWidth="1.5" />
+        ))}
+        <circle cx={pos.x} cy={pos.y} r="20" fill="url(#markerGlow)" />
+        <circle cx={pos.x} cy={pos.y} r="9" fill="#9133ec" stroke="#fff" strokeWidth="2" />
+        <circle cx={pos.x} cy={pos.y} r="3.5" fill="#fff" />
+      </svg>
+      <div style={{ display: "flex", justifyContent: "space-between", marginTop: 4, fontSize: 10, color: "#6b6878" }}>
+        <span>Base Camp</span>
+        <span>Summit</span>
+      </div>
+    </Card>
+  );
+}
+
+function AvatarScreen({ onOpenSettings }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  const profile = config.profile;
+  const stats = [
+    { label: "Strength", value: profile.stats.strength, icon: "💪", color: "#9b6bff" },
+    { label: "Focus", value: profile.stats.focus, icon: "🎯", color: "#3aa0f9" },
+    { label: "Discipline", value: profile.stats.discipline, icon: "🛡️", color: "#5fd068" },
+    { label: "Energy", value: profile.stats.energy, icon: "⚡", color: "#f5c842" },
+  ];
+
+  const climbPercent = Math.round((profile.xp / profile.xpToNext) * 100);
+
+  return (
+    <div style={{ padding: "18px 16px 8px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
+        <ArrowLeft size={20} color="#cfc9e0" />
+        <div style={{ fontWeight: 700, color: "#fff", fontSize: 16 }}>{config.titles.profileScreen}</div>
+        <button onClick={onOpenSettings} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", display: "flex" }}>
+          <Settings size={20} color="#cfc9e0" />
+        </button>
+      </div>
+
+      <div style={{ marginBottom: 14 }}>
+        <MountainClimb percent={climbPercent} level={profile.level} />
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: 8, marginBottom: 14 }}>
+        {stats.map((s) => (
+          <div key={s.label} style={{ padding: "10px 4px", borderRadius: 13, background: C.cardBg, border: `1px solid ${C.border}`, textAlign: "center" }}>
+            <div style={{ fontSize: 16 }}>{s.icon}</div>
+            <div style={{ fontSize: 8.5, color: C.textMuted, marginTop: 3 }}>{s.label}</div>
+            <div style={{ fontSize: 14, fontWeight: 800, color: "#fff" }}>{s.value}</div>
+          </div>
+        ))}
+      </div>
+
+      <Card style={{ marginBottom: 12 }}>
+        <div style={{ fontSize: 16, fontWeight: 700, color: "#fff", marginBottom: 8 }}>Level {profile.level}</div>
+        <ProgressBar value={(profile.xp / profile.xpToNext) * 100} />
+        <div style={{ fontSize: 12, color: C.textMuted, marginTop: 7 }}>{profile.xpProgressLabel}</div>
+      </Card>
+
+      <Card>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <div
+            style={{
+              width: 54, height: 54, borderRadius: 12, background: "#1a1430",
+              display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, flexShrink: 0,
+            }}
+          >
+            🧥
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 12, color: C.textMuted }}>{config.titles.nextRewardLabel}</div>
+            <div style={{ fontSize: 15, fontWeight: 700, color: "#fff", marginBottom: 8 }}>{profile.nextReward}</div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <div style={{ flex: 1 }}><ProgressBar value={profile.nextRewardProgress} h={6} /></div>
+              <span style={{ fontSize: 11, color: C.textMuted }}>{profile.nextRewardProgress}%</span>
+            </div>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// ============ QUESTS SCREEN ============
+const QUEST_ICONS = ["🎯", "🚗", "💪", "💰", "🎤", "❤️", "📚", "✈️", "🏠", "🎮"];
+const QUEST_BGS = [
+  "linear-gradient(160deg, #f5b942, #c97a1f)",
+  "linear-gradient(160deg, #6a4ba8, #c9762f)",
+  "linear-gradient(160deg, #4a4a52, #1a1a20)",
+  "linear-gradient(160deg, #3a7a3a, #1f4a1f)",
+  "linear-gradient(160deg, #5a5a62, #18181c)",
+  "linear-gradient(160deg, #c0392b, #5a1410)",
+];
+
+function AddQuestSheet({ open, onClose, onAdd }) {
+  const [title, setTitle] = React.useState("");
+  const [icon, setIcon] = React.useState("🎯");
+  const [steps, setSteps] = React.useState([""]);
+
+  React.useEffect(() => {
+    if (open) { setTitle(""); setIcon("🎯"); setSteps([""]); }
+  }, [open]);
+
+  const updateStep = (i, val) => setSteps((prev) => prev.map((s, idx) => (idx === i ? val : s)));
+  const addStepField = () => setSteps((prev) => [...prev, ""]);
+  const removeStep = (i) => setSteps((prev) => prev.filter((_, idx) => idx !== i));
+
+  const handleAdd = () => {
+    if (!title.trim()) return;
+    const validSteps = steps.filter((s) => s.trim());
+    onAdd({
+      id: Date.now(),
+      title: title.trim(),
+      icon,
+      bg: QUEST_BGS[Math.floor(Math.random() * QUEST_BGS.length)],
+      progress: 0,
+      sub: `0/${Math.max(validSteps.length, 1)} tasks`,
+      steps: validSteps.map((s, i) => ({ title: s, done: false })),
+    });
+    onClose();
+  };
+
+  return (
+    <BottomSheet open={open} onClose={onClose} title="New Quest">
+      <FieldLabel>Icon</FieldLabel>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {QUEST_ICONS.map((ic) => (
+          <button
+            key={ic}
+            onClick={() => setIcon(ic)}
+            style={{
+              width: 38, height: 38, borderRadius: 10, fontSize: 18, cursor: "pointer",
+              border: icon === ic ? "2px solid #8d52ff" : "1px solid rgba(255,255,255,0.1)",
+              background: icon === ic ? "rgba(141,82,255,0.15)" : "rgba(255,255,255,0.05)",
+            }}
+          >
+            {ic}
+          </button>
+        ))}
+      </div>
+
+      <FieldLabel>Quest Title</FieldLabel>
+      <FieldInput value={title} onChange={setTitle} placeholder="e.g. Driving Quest" />
+
+      <FieldLabel>Steps (optional)</FieldLabel>
+      {steps.map((s, i) => (
+        <div key={i} style={{ display: "flex", gap: 6, marginBottom: 8 }}>
+          <FieldInput value={s} onChange={(v) => updateStep(i, v)} placeholder={`Step ${i + 1}`} />
+          {steps.length > 1 && (
+            <button onClick={() => removeStep(i)} style={{ background: "rgba(255,80,80,0.15)", border: "none", borderRadius: 9, width: 38, color: "#ff6b6b", cursor: "pointer" }}>✕</button>
+          )}
+        </div>
+      ))}
+      <button onClick={addStepField} style={{ background: "none", border: "1px dashed rgba(255,255,255,0.2)", borderRadius: 9, padding: "8px 12px", color: "#9b97ad", fontSize: 12, cursor: "pointer", width: "100%" }}>
+        + Add another step
+      </button>
+
+      <PrimaryButton onClick={handleAdd} disabled={!title.trim()}>Create Quest</PrimaryButton>
+    </BottomSheet>
+  );
+}
+
+function QuestDetailSheet({ quest, open, onClose, onToggleStep }) {
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  if (!quest) return null;
+  return (
+    <BottomSheet open={open} onClose={onClose} title={quest.title}>
+      <div
+        style={{
+          width: "100%", height: 80, borderRadius: 14, background: quest.bg,
+          display: "flex", alignItems: "center", justifyContent: "center", fontSize: 36, marginBottom: 14,
+        }}
+      >
+        {quest.icon}
+      </div>
+      <ProgressBar value={quest.progress} h={8} solid />
+      <div style={{ textAlign: "right", fontSize: 12, color: C.textMuted, marginTop: 6, marginBottom: 16 }}>{quest.progress}% complete</div>
+
+      <FieldLabel>Steps</FieldLabel>
+      {(quest.steps || []).length === 0 && (
+        <div style={{ color: "#5e5b72", fontSize: 12.5, padding: "10px 0" }}>No steps added for this quest.</div>
+      )}
+      <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
+        {(quest.steps || []).map((s, i) => (
+          <div
+            key={i}
+            onClick={() => onToggleStep(quest.id, i)}
+            style={{
+              display: "flex", alignItems: "center", gap: 10, padding: "11px 12px", borderRadius: 12,
+              background: "rgba(255,255,255,0.04)", cursor: "pointer",
+            }}
+          >
+            <div
+              style={{
+                width: 20, height: 20, borderRadius: 99, flexShrink: 0,
+                border: s.done ? "none" : "1.5px solid rgba(255,255,255,0.2)",
+                background: s.done ? C.gradient : "transparent",
+                display: "flex", alignItems: "center", justifyContent: "center",
+              }}
+            >
+              {s.done && <Check size={12} color="#fff" strokeWidth={3} />}
+            </div>
+            <span style={{ color: s.done ? "#7a7690" : "#fff", fontSize: 13, textDecoration: s.done ? "line-through" : "none" }}>{s.title}</span>
+          </div>
+        ))}
+      </div>
+    </BottomSheet>
+  );
+}
+
+function QuestsScreen({ onAddQuest, onToggleQuestStep }) {
+  const [filter, setFilter] = useState("All");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [detailQuest, setDetailQuest] = useState(null);
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  const quests = config.quests;
+  const filtered = filter === "All" ? quests : filter === "Completed" ? quests.filter((q) => q.progress >= 100) : quests.filter((q) => q.progress < 100);
+
+  return (
+    <div style={{ padding: "18px 16px 8px" }}>
+      <div style={{ fontWeight: 700, color: "#fff", fontSize: 19, marginBottom: 14 }}>{config.titles.questsScreen}</div>
+      <div style={{ display: "flex", gap: 6, marginBottom: 16, background: "rgba(255,255,255,0.04)", borderRadius: 12, padding: 4 }}>
+        {["All", "Active", "Completed"].map((f) => (
+          <button
+            key={f}
+            onClick={() => setFilter(f)}
+            style={{
+              flex: 1, padding: "8px 0", borderRadius: 9, fontSize: 12.5, fontWeight: 600,
+              border: "none", cursor: "pointer",
+              background: filter === f ? C.tabActive : "transparent",
+              color: filter === f ? "#fff" : "#9b97ad",
+              transition: "background 0.18s ease",
+            }}
+          >
+            {f}
+          </button>
+        ))}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 16 }}>
+        {filtered.length === 0 && (
+          <div style={{ textAlign: "center", padding: "40px 0", color: "#5e5b72", fontSize: 13 }}>
+            No quests yet. Start your first one below 👇
+          </div>
+        )}
+        {filtered.map((q) => (
+          <Card key={q.id} onClick={() => setDetailQuest(q)} style={{ display: "flex", alignItems: "center", gap: 13, padding: 13 }}>
+            <div
+              style={{
+                width: 50, height: 50, borderRadius: 14, flexShrink: 0, background: q.bg,
+                display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24,
+                boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)",
+              }}
+            >
+              {q.icon}
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ color: "#fff", fontWeight: 600, fontSize: 14, marginBottom: 7 }}>{q.title}</div>
+              <ProgressBar value={q.progress} h={6} solid />
+              <div style={{ display: "flex", justifyContent: "space-between", marginTop: 5, fontSize: 11, color: C.textMuted }}>
+                <span>{q.progress}%</span>
+                <span>{q.sub}</span>
+              </div>
+            </div>
+            <ChevronRight size={17} color="#5e5b72" />
+          </Card>
+        ))}
+      </div>
+
+      <button
+        onClick={() => setSheetOpen(true)}
+        style={{
+          width: "100%", padding: "15px 0", borderRadius: 16, border: "none", cursor: "pointer",
+          background: C.gradient, color: "#fff", fontWeight: 700, fontSize: 14,
+          display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
+        }}
+      >
+        <Plus size={17} /> New Quest
+      </button>
+
+      <AddQuestSheet open={sheetOpen} onClose={() => setSheetOpen(false)} onAdd={onAddQuest} />
+      <QuestDetailSheet
+        quest={config.quests.find((q) => q.id === (detailQuest && detailQuest.id))}
+        open={!!detailQuest}
+        onClose={() => setDetailQuest(null)}
+        onToggleStep={onToggleQuestStep}
+      />
+    </div>
+  );
+}
+
+// ============ HABITS SCREEN ============
+// ============ ADD HABIT SHEET ============
+const HABIT_ICONS = ["🔁", "🚭", "🏋️", "💧", "📖", "🌙", "🧘", "🥗", "💼", "🎨"];
+
+function AddHabitSheet({ open, onClose, onAdd }) {
+  const [title, setTitle] = React.useState("");
+  const [icon, setIcon] = React.useState("🔁");
+
+  React.useEffect(() => {
+    if (open) { setTitle(""); setIcon("🔁"); }
+  }, [open]);
+
+  const handleAdd = () => {
+    if (!title.trim()) return;
+    onAdd({ id: Date.now(), title: title.trim(), icon, streak: 0, days: [0, 0, 0, 0, 0, 0, 0] });
+    onClose();
+  };
+
+  return (
+    <BottomSheet open={open} onClose={onClose} title="New Habit">
+      <FieldLabel>Icon</FieldLabel>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {HABIT_ICONS.map((ic) => (
+          <button
+            key={ic}
+            onClick={() => setIcon(ic)}
+            style={{
+              width: 38, height: 38, borderRadius: 10, fontSize: 18, cursor: "pointer",
+              border: icon === ic ? "2px solid #8d52ff" : "1px solid rgba(255,255,255,0.1)",
+              background: icon === ic ? "rgba(141,82,255,0.15)" : "rgba(255,255,255,0.05)",
+            }}
+          >
+            {ic}
+          </button>
+        ))}
+      </div>
+
+      <FieldLabel>Habit Name</FieldLabel>
+      <FieldInput value={title} onChange={setTitle} placeholder="e.g. Drink Water" />
+
+      <PrimaryButton onClick={handleAdd} disabled={!title.trim()}>Add Habit</PrimaryButton>
+    </BottomSheet>
+  );
+}
+
+function HabitsScreen({ habits, onToggleDay, onAddHabit }) {
+  const [tab, setTab] = useState("Daily Habits");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  return (
+    <div style={{ padding: "18px 16px 8px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+        <div style={{ fontWeight: 700, color: "#fff", fontSize: 19 }}>{config.titles.habitsScreen}</div>
+        <button
+          onClick={() => setSheetOpen(true)}
+          style={{
+            width: 32, height: 32, background: "rgba(255,255,255,0.06)", border: "none", borderRadius: 9,
+            cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center",
+            transition: "transform 0.15s ease, background 0.15s ease",
+          }}
+          onMouseDown={(e) => (e.currentTarget.style.transform = "scale(0.9)")}
+          onMouseUp={(e) => (e.currentTarget.style.transform = "scale(1)")}
+        >
+          <Plus size={17} color="#cfc9e0" />
+        </button>
+      </div>
+      <div style={{ display: "flex", gap: 6, marginBottom: 16, background: "rgba(255,255,255,0.04)", borderRadius: 12, padding: 4 }}>
+        {["Daily Habits", "My Habits"].map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            style={{
+              flex: 1, padding: "8px 0", borderRadius: 9, fontSize: 12.5, fontWeight: 600,
+              border: "none", cursor: "pointer",
+              background: tab === t ? C.tabActive : "transparent",
+              color: tab === t ? "#fff" : "#9b97ad",
+              transition: "background 0.18s ease",
+            }}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        {habits.length === 0 && (
+          <div style={{ textAlign: "center", padding: "40px 0", color: "#5e5b72", fontSize: 13 }}>
+            No habits yet. Tap + above to add one 👆
+          </div>
+        )}
+        {habits.map((h) => (
+          <Card key={h.id} style={{ padding: 14 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 11 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <span style={{ fontSize: 18 }}>{h.icon}</span>
+                <span style={{ color: "#fff", fontWeight: 600, fontSize: 14 }}>{h.title}</span>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 4, color: C.orange, fontSize: 12, fontWeight: 700 }}>
+                🔥 {h.streak} days
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 7 }}>
+              {h.days.map((d, i) => (
+                <button
+                  key={i}
+                  onClick={() => onToggleDay(h.id, i)}
+                  style={{
+                    width: 28, height: 28, borderRadius: "50%", border: d ? "none" : "1.5px solid rgba(255,255,255,0.15)",
+                    cursor: "pointer", background: d ? C.green : "transparent",
+                    display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0,
+                    transition: "background 0.2s ease, transform 0.15s ease",
+                  }}
+                  onMouseDown={(e) => (e.currentTarget.style.transform = "scale(0.85)")}
+                  onMouseUp={(e) => (e.currentTarget.style.transform = "scale(1)")}
+                >
+                  {d ? <Check size={14} color="#06170c" strokeWidth={3.5} /> : null}
+                </button>
+              ))}
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      <AddHabitSheet open={sheetOpen} onClose={() => setSheetOpen(false)} onAdd={onAddHabit} />
+    </div>
+  );
+}
+
+// ============ TASKS SCREEN (separate from home quests, full list) ============
+// ============ ADD TASK SHEET ============
+const DIFFICULTY_XP = { easy: 10, medium: 25, hard: 50, boss: 100 };
+const TASK_ICONS = ["📝", "📖", "🏋️", "💧", "🧘", "🚭", "💼", "🎯", "🎨", "💰"];
+
+function AddTaskSheet({ open, onClose, onAdd }) {
+  const [title, setTitle] = React.useState("");
+  const [sub, setSub] = React.useState("");
+  const [cat, setCat] = React.useState("Study");
+  const [difficulty, setDifficulty] = React.useState("medium");
+  const [dueDate, setDueDate] = React.useState("");
+  const [icon, setIcon] = React.useState("📝");
+
+  React.useEffect(() => {
+    if (open) { setTitle(""); setSub(""); setCat("Study"); setDifficulty("medium"); setDueDate(""); setIcon("📝"); }
+  }, [open]);
+
+  const handleAdd = () => {
+    if (!title.trim()) return;
+    onAdd({
+      id: Date.now(),
+      title: title.trim(),
+      sub: sub.trim(),
+      cat,
+      xp: DIFFICULTY_XP[difficulty],
+      icon,
+      done: false,
+      dueDate: dueDate || null,
+    });
+    onClose();
+  };
+
+  return (
+    <BottomSheet open={open} onClose={onClose} title="New Task">
+      <FieldLabel>Icon</FieldLabel>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {TASK_ICONS.map((ic) => (
+          <button
+            key={ic}
+            onClick={() => setIcon(ic)}
+            style={{
+              width: 38, height: 38, borderRadius: 10, fontSize: 18, cursor: "pointer",
+              border: icon === ic ? "2px solid #8d52ff" : "1px solid rgba(255,255,255,0.1)",
+              background: icon === ic ? "rgba(141,82,255,0.15)" : "rgba(255,255,255,0.05)",
+              transition: "all 0.15s ease",
+            }}
+          >
+            {ic}
+          </button>
+        ))}
+      </div>
+
+      <FieldLabel>Title</FieldLabel>
+      <FieldInput value={title} onChange={setTitle} placeholder="e.g. Read 20 pages" />
+
+      <FieldLabel>Description (optional)</FieldLabel>
+      <FieldInput value={sub} onChange={setSub} placeholder="e.g. Self improvement book" />
+
+      <FieldLabel>Category</FieldLabel>
+      <SegmentedControl
+        options={[{ value: "Study", label: "Study" }, { value: "Health", label: "Health" }, { value: "Other", label: "Other" }]}
+        value={cat}
+        onChange={setCat}
+      />
+
+      <FieldLabel>Difficulty (sets XP reward)</FieldLabel>
+      <SegmentedControl
+        options={[
+          { value: "easy", label: "Easy · 10xp" },
+          { value: "medium", label: "Medium · 25xp" },
+          { value: "hard", label: "Hard · 50xp" },
+        ]}
+        value={difficulty}
+        onChange={setDifficulty}
+      />
+
+      <FieldLabel>Due date (optional)</FieldLabel>
+      <FieldInput type="date" value={dueDate} onChange={setDueDate} />
+
+      <PrimaryButton onClick={handleAdd} disabled={!title.trim()}>Add Task</PrimaryButton>
+    </BottomSheet>
+  );
+}
+
+// ============ REWARDS SCREEN ============
+const rewardColors = ["#ff4fa3", "#3aa0f9", "#c44fef", "#f5a623"];
+const rewardBg = [
+  "linear-gradient(160deg, #5a3a1a, #2a1810)",
+  "linear-gradient(160deg, #2a3550, #14181f)",
+  "linear-gradient(160deg, #6a3a1a, #6a1a3a)",
+  "linear-gradient(160deg, #3a3a42, #1a1a1f)",
+];
+const REWARD_ICONS = ["🎁", "🍕", "👟", "🍿", "👕", "🎮", "📱", "🎬", "☕", "✈️"];
+
+function AddRewardSheet({ open, onClose, onAdd }) {
+  const [title, setTitle] = React.useState("");
+  const [icon, setIcon] = React.useState("🎁");
+  const [cost, setCost] = React.useState("100");
+
+  React.useEffect(() => {
+    if (open) { setTitle(""); setIcon("🎁"); setCost("100"); }
+  }, [open]);
+
+  const handleAdd = () => {
+    if (!title.trim()) return;
+    onAdd({ id: Date.now(), title: title.trim(), icon, cost: Math.max(1, parseInt(cost) || 100) });
+    onClose();
+  };
+
+  return (
+    <BottomSheet open={open} onClose={onClose} title="New Reward">
+      <FieldLabel>Icon</FieldLabel>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {REWARD_ICONS.map((ic) => (
+          <button
+            key={ic}
+            onClick={() => setIcon(ic)}
+            style={{
+              width: 38, height: 38, borderRadius: 10, fontSize: 18, cursor: "pointer",
+              border: icon === ic ? "2px solid #8d52ff" : "1px solid rgba(255,255,255,0.1)",
+              background: icon === ic ? "rgba(141,82,255,0.15)" : "rgba(255,255,255,0.05)",
+            }}
+          >
+            {ic}
+          </button>
+        ))}
+      </div>
+
+      <FieldLabel>Reward Title</FieldLabel>
+      <FieldInput value={title} onChange={setTitle} placeholder="e.g. Pizza Night" />
+
+      <FieldLabel>Cost (gems 💎)</FieldLabel>
+      <FieldInput type="number" value={cost} onChange={setCost} placeholder="100" />
+
+      <PrimaryButton onClick={handleAdd} disabled={!title.trim()}>Add Reward</PrimaryButton>
+    </BottomSheet>
+  );
+}
+
+function RewardsScreen({ points, onRedeem, onAddReward, redeemedRewards, stats }) {
+  const [tab, setTab] = useState("Available");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const { config } = useConfig();
+  const C = deriveColors(config.colors);
+  const rewardsList = config.rewardsList;
+  const list = tab === "Available" ? rewardsList : redeemedRewards;
+
+  return (
+    <div style={{ padding: "18px 16px 8px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+        <div style={{ fontWeight: 700, color: "#fff", fontSize: 19 }}>{config.titles.rewardsScreen}</div>
+        <div style={{ display: "flex", alignItems: "center", gap: 5, color: "#fff", fontWeight: 700, fontSize: 14 }}>
+          💎 {points}
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 6, marginBottom: 16, background: "rgba(255,255,255,0.04)", borderRadius: 12, padding: 4 }}>
+        {["Available", "My Rewards"].map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            style={{
+              flex: 1, padding: "8px 0", borderRadius: 9, fontSize: 12.5, fontWeight: 600,
+              border: "none", cursor: "pointer",
+              background: tab === t ? C.tabActive : "transparent",
+              color: tab === t ? "#fff" : "#9b97ad",
+              transition: "background 0.18s ease",
+            }}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {list.length === 0 ? (
+        <div style={{ textAlign: "center", padding: "30px 0", color: "#5e5b72", fontSize: 13, marginBottom: 16 }}>
+          {tab === "Available" ? "No rewards yet. Add one below 👇" : "No redeemed rewards yet."}
+        </div>
+      ) : (
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, marginBottom: 16 }}>
+          {list.map((r, i) => {
+            const canAfford = tab === "Available" && points >= r.cost;
+            return (
+              <div
+                key={r.id}
+                onClick={() => tab === "Available" && canAfford && onRedeem(r)}
+                style={{
+                  borderRadius: 16, overflow: "hidden", border: `1.5px solid ${rewardColors[i % 4]}`,
+                  cursor: tab === "Available" && canAfford ? "pointer" : "default",
+                  opacity: tab === "Available" ? (canAfford ? 1 : 0.45) : 1,
+                  boxShadow: `0 0 14px 0 ${rewardColors[i % 4]}55`,
+                  transition: "transform 0.15s ease",
+                }}
+                onMouseDown={(e) => { if (canAfford) e.currentTarget.style.transform = "scale(0.97)"; }}
+                onMouseUp={(e) => (e.currentTarget.style.transform = "scale(1)")}
+              >
+                <div
+                  style={{
+                    height: 90, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 40,
+                    background: rewardBg[i % 4],
+                  }}
+                >
+                  {r.icon}
+                </div>
+                <div style={{ padding: "10px 12px", background: C.cardBg }}>
+                  <div style={{ color: "#fff", fontWeight: 600, fontSize: 13, marginBottom: 4 }}>{r.title}</div>
+                  <div style={{ color: "#cfc9e0", fontSize: 12, display: "flex", alignItems: "center", gap: 4 }}>
+                    {tab === "Available" ? <>💎 {r.cost}</> : <span style={{ color: C.green }}>✓ Redeemed</span>}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <button
+        onClick={() => setSheetOpen(true)}
+        style={{
+          width: "100%", padding: "13px 0", borderRadius: 14, border: "none", cursor: "pointer",
+          background: C.gradient, color: "#fff", fontWeight: 700, fontSize: 13.5,
+          display: "flex", alignItems: "center", justifyContent: "center", gap: 7, marginBottom: 16,
+        }}
+      >
+        <Plus size={16} /> Add Reward
+      </button>
+
+      <Card style={{ marginBottom: 16, display: "flex", alignItems: "center", gap: 14 }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ color: "#fff", fontWeight: 700, fontSize: 14, marginBottom: 5 }}>How Rewards Work?</div>
+          <div style={{ color: C.textMuted, fontSize: 12, lineHeight: 1.5 }}>
+            You can redeem rewards when you complete Quests or reach new Levels!
+          </div>
+        </div>
+        <div style={{ fontSize: 30 }}>🎁</div>
+      </Card>
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+        <div style={{ fontWeight: 700, color: "#fff", fontSize: 16 }}>Statistics</div>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8, marginBottom: 16 }}>
+        {[
+          { label: "Tasks Completed", value: String(stats.tasksCompleted) },
+          { label: "XP Earned", value: stats.xpEarned.toLocaleString() },
+          { label: "Best Streak", value: `${stats.bestStreak} days` },
+        ].map((s) => (
+          <Card key={s.label} style={{ padding: 12, textAlign: "left" }}>
+            <div style={{ fontSize: 10.5, color: C.textMuted, marginBottom: 6 }}>{s.label}</div>
+            <div style={{ fontSize: 16, fontWeight: 800, color: "#fff" }}>{s.value}</div>
+          </Card>
+        ))}
+      </div>
+
+      <Card style={{ marginBottom: 16 }}>
+        <div style={{ fontWeight: 700, color: "#fff", fontSize: 14, marginBottom: 12 }}>XP Progress</div>
+        {stats.xpHistory.some((v) => v > 0) ? (
+          <XpChart data={stats.xpHistory} />
+        ) : (
+          <div style={{ textAlign: "center", padding: "20px 0", color: "#5e5b72", fontSize: 12.5 }}>
+            Complete tasks this week to see your XP chart grow 📈
+          </div>
+        )}
+      </Card>
+
+      <Card>
+        <div style={{ fontWeight: 700, color: "#fff", fontSize: 14, marginBottom: 14 }}>Categories</div>
+        {stats.categoryBreakdown.length === 0 ? (
+          <div style={{ textAlign: "center", padding: "10px 0", color: "#5e5b72", fontSize: 12.5 }}>
+            No completed tasks yet to break down by category.
+          </div>
+        ) : (
+          <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
+            <DonutChart segments={stats.categoryBreakdown} />
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {stats.categoryBreakdown.map((c) => (
+                <div key={c.label} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12 }}>
+                  <div style={{ width: 8, height: 8, borderRadius: 99, background: c.color }} />
+                  <span style={{ color: "#cfc9e0", flex: 1 }}>{c.label}</span>
+                  <span style={{ color: "#fff", fontWeight: 600 }}>{c.pct}%</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Card>
+
+      <AddRewardSheet open={sheetOpen} onClose={() => setSheetOpen(false)} onAdd={onAddReward} />
+    </div>
+  );
+}
+
+function XpChart({ data }) {
+  const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+  const w = 280, h = 110;
+  const max = Math.max(1, ...data);
+  const pts = data.map((v, i) => [
+    (i / (data.length - 1)) * w,
+    h - (v / max) * h,
+  ]);
+  const path = pts.map((p, i) => `${i === 0 ? "M" : "L"}${p[0]},${p[1]}`).join(" ");
+  return (
+    <div>
+      <svg width="100%" height={h + 24} viewBox={`0 0 ${w} ${h + 24}`} preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="xpFill" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#6d32e1" stopOpacity="0.35" />
+            <stop offset="100%" stopColor="#6d32e1" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        <path d={`${path} L${w},${h} L0,${h} Z`} fill="url(#xpFill)" />
+        <path d={path} stroke="#6d32e1" strokeWidth="2.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        {pts.map((p, i) => (
+          <circle key={i} cx={p[0]} cy={p[1]} r="3.5" fill="#6d32e1" stroke="#0b0c1a" strokeWidth="1.5" />
+        ))}
+        {days.map((d, i) => (
+          <text key={d} x={(i / (data.length - 1)) * w} y={h + 18} fontSize="9" fill="#8a87a0" textAnchor="middle">
+            {d}
+          </text>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
+function DonutChart({ segments }) {
+  const segs = segments && segments.length > 0 ? segments : [{ pct: 100, color: "#3a3550" }];
+  const r = 36, c = 2 * Math.PI * r;
+  let offset = 0;
+  return (
+    <svg width="90" height="90" viewBox="0 0 90 90" style={{ flexShrink: 0 }}>
+      {segs.map((s, i) => {
+        const len = (s.pct / 100) * c;
+        const circle = (
+          <circle
+            key={i} cx="45" cy="45" r={r} fill="none" stroke={s.color} strokeWidth="13"
+            strokeDasharray={`${len} ${c - len}`} strokeDashoffset={-offset}
+            transform="rotate(-90 45 45)"
+          />
+        );
+        offset += len;
+        return circle;
+      })}
+    </svg>
+  );
+}
+
+// ============ SETTINGS SCREEN ============
+function ColorRow({ label, value, onChange }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 0", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+      <span style={{ color: "#cfc9e0", fontSize: 13 }}>{label}</span>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <input
+          type="color"
+          value={value.startsWith("#") ? value : "#6d32e1"}
+          onChange={(e) => onChange(e.target.value)}
+          style={{ width: 34, height: 34, border: "none", borderRadius: 8, background: "none", cursor: "pointer", padding: 0 }}
+        />
+        <span style={{ color: "#8a87a0", fontSize: 11, width: 70 }}>{value}</span>
+      </div>
+    </div>
+  );
+}
+
+function TextRow({ label, value, onChange }) {
+  return (
+    <div style={{ padding: "9px 0", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+      <div style={{ color: "#8a87a0", fontSize: 11, marginBottom: 5 }}>{label}</div>
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={{
+          width: "100%", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)",
+          borderRadius: 8, padding: "8px 10px", color: "#fff", fontSize: 13, outline: "none",
+        }}
+      />
+    </div>
+  );
+}
+
+function EmojiRow({ label, value, onChange }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "9px 0", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+      <span style={{ color: "#cfc9e0", fontSize: 13, flex: 1 }}>{label}</span>
+      <input
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value.slice(0, 4))}
+        style={{
+          width: 50, textAlign: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)",
+          borderRadius: 8, padding: "6px 4px", color: "#fff", fontSize: 18, outline: "none",
+        }}
+      />
+    </div>
+  );
+}
+
+function SettingsScreen({ onBack }) {
+  const { config, updateConfig, resetConfig, syncStatus } = useConfig();
+  const C = deriveColors(config.colors);
+  const [tab, setTab] = useState("Colors");
+  const [savedFlash, setSavedFlash] = useState(false);
+
+  const flashSaved = () => {
+    setSavedFlash(true);
+    setTimeout(() => setSavedFlash(false), 900);
+  };
+
+  const setColor = (key, val) => {
+    updateConfig((cfg) => ({ ...cfg, colors: { ...cfg.colors, [key]: val } }));
+    flashSaved();
+  };
+  const setTitle = (key, val) => {
+    updateConfig((cfg) => ({ ...cfg, titles: { ...cfg.titles, [key]: val } }));
+    flashSaved();
+  };
+  const setProfileField = (key, val) => {
+    updateConfig((cfg) => ({ ...cfg, profile: { ...cfg.profile, [key]: val } }));
+    flashSaved();
+  };
+  const setTaskField = (id, key, val) => {
+    updateConfig((cfg) => ({
+      ...cfg,
+      tasks: cfg.tasks.map((t) => (t.id === id ? { ...t, [key]: val } : t)),
+    }));
+    flashSaved();
+  };
+  const setHabitField = (id, key, val) => {
+    updateConfig((cfg) => ({
+      ...cfg,
+      habits: cfg.habits.map((h) => (h.id === id ? { ...h, [key]: val } : h)),
+    }));
+    flashSaved();
+  };
+  const setQuestField = (id, key, val) => {
+    updateConfig((cfg) => ({
+      ...cfg,
+      quests: cfg.quests.map((q) => (q.id === id ? { ...q, [key]: val } : q)),
+    }));
+    flashSaved();
+  };
+  const setRewardField = (id, key, val) => {
+    updateConfig((cfg) => ({
+      ...cfg,
+      rewardsList: cfg.rewardsList.map((r) => (r.id === id ? { ...r, [key]: val } : r)),
+    }));
+    flashSaved();
+  };
+  const setMoodEmoji = (id, val) => {
+    updateConfig((cfg) => ({
+      ...cfg,
+      moods: cfg.moods.map((m) => (m.id === id ? { ...m, emoji: val } : m)),
+    }));
+    flashSaved();
+  };
+
+  const tabs = ["Colors", "Titles", "Emoji"];
+
+  return (
+    <div style={{ padding: "18px 16px 8px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+        <button onClick={onBack} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", display: "flex" }}>
+          <ArrowLeft size={20} color="#cfc9e0" />
+        </button>
+        <div style={{ fontWeight: 700, color: "#fff", fontSize: 16 }}>Settings</div>
+        <div style={{ width: 20, fontSize: 11, color: C.green, opacity: savedFlash ? 1 : 0, transition: "opacity 0.3s" }}>✓</div>
+      </div>
+
+      <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
+        <div
+          style={{
+            fontSize: 10.5, padding: "4px 10px", borderRadius: 99,
+            background: syncStatus === "online" ? "rgba(62,207,110,0.12)" : "rgba(255,138,61,0.12)",
+            color: syncStatus === "online" ? C.green : C.orange,
+            border: `1px solid ${syncStatus === "online" ? C.green : C.orange}33`,
+          }}
+        >
+          {syncStatus === "online" ? "● Synced to cloud" : syncStatus === "connecting" ? "○ Connecting…" : "○ Offline (saved on this device)"}
+        </div>
+      </div>
+
+      <div style={{ display: "flex", gap: 6, marginBottom: 16, background: "rgba(255,255,255,0.04)", borderRadius: 12, padding: 4 }}>
+        {tabs.map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            style={{
+              flex: 1, padding: "8px 0", borderRadius: 9, fontSize: 12.5, fontWeight: 600,
+              border: "none", cursor: "pointer",
+              background: tab === t ? C.tabActive : "transparent",
+              color: tab === t ? "#fff" : "#9b97ad",
+            }}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+
+      {tab === "Colors" && (
+        <Card style={{ marginBottom: 16 }}>
+          <div style={{ fontWeight: 700, color: "#fff", fontSize: 13, marginBottom: 6 }}>App Theme Colors</div>
+          <ColorRow label="Background" value={config.colors.bg} onChange={(v) => setColor("bg", v)} />
+          <ColorRow label="Card Background" value={config.colors.cardBg} onChange={(v) => setColor("cardBg", v)} />
+          <ColorRow label="Card Background 2" value={config.colors.cardBg2} onChange={(v) => setColor("cardBg2", v)} />
+          <ColorRow label="Primary (Purple)" value={config.colors.purple} onChange={(v) => setColor("purple", v)} />
+          <ColorRow label="Accent (Cyan)" value={config.colors.cyan} onChange={(v) => setColor("cyan", v)} />
+          <ColorRow label="Success (Green)" value={config.colors.green} onChange={(v) => setColor("green", v)} />
+          <ColorRow label="Warning (Orange)" value={config.colors.orange} onChange={(v) => setColor("orange", v)} />
+          <ColorRow label="Text Muted" value={config.colors.textMuted} onChange={(v) => setColor("textMuted", v)} />
+          <ColorRow label="Text White" value={config.colors.textWhite} onChange={(v) => setColor("textWhite", v)} />
+        </Card>
+      )}
+
+      {tab === "Titles" && (
+        <>
+          <Card style={{ marginBottom: 16 }}>
+            <div style={{ fontWeight: 700, color: "#fff", fontSize: 13, marginBottom: 6 }}>Screen Titles</div>
+            <TextRow label="App Name" value={config.titles.appName} onChange={(v) => setTitle("appName", v)} />
+            <TextRow label="Home – Today's Quests heading" value={config.titles.homeGreeting} onChange={(v) => setTitle("homeGreeting", v)} />
+            <TextRow label="Quests Screen Title" value={config.titles.questsScreen} onChange={(v) => setTitle("questsScreen", v)} />
+            <TextRow label="Habits Screen Title" value={config.titles.habitsScreen} onChange={(v) => setTitle("habitsScreen", v)} />
+            <TextRow label="Rewards Screen Title" value={config.titles.rewardsScreen} onChange={(v) => setTitle("rewardsScreen", v)} />
+            <TextRow label="Profile Screen Title" value={config.titles.profileScreen} onChange={(v) => setTitle("profileScreen", v)} />
+            <TextRow label="Mountain Climb Label" value={config.titles.mountainTitle} onChange={(v) => setTitle("mountainTitle", v)} />
+            <TextRow label="Next Reward Label" value={config.titles.nextRewardLabel} onChange={(v) => setTitle("nextRewardLabel", v)} />
+          </Card>
+          <Card style={{ marginBottom: 16 }}>
+            <div style={{ fontWeight: 700, color: "#fff", fontSize: 13, marginBottom: 6 }}>Profile</div>
+            <TextRow label="Your Name" value={config.profile.name} onChange={(v) => setProfileField("name", v)} />
+            <TextRow label="Next Reward Item" value={config.profile.nextReward} onChange={(v) => setProfileField("nextReward", v)} />
+          </Card>
+        </>
+      )}
+
+      {tab === "Emoji" && (
+        <>
+          <Card style={{ marginBottom: 16 }}>
+            <div style={{ fontWeight: 700, color: "#fff", fontSize: 13, marginBottom: 6 }}>Mood Icons</div>
+            {config.moods.map((m) => (
+              <EmojiRow key={m.id} label={m.id} value={m.emoji} onChange={(v) => setMoodEmoji(m.id, v)} />
+            ))}
+          </Card>
+
+          <Card style={{ marginBottom: 16 }}>
+            <div style={{ fontWeight: 700, color: "#fff", fontSize: 13, marginBottom: 6 }}>Tasks</div>
+            {config.tasks.map((t) => (
+              <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                <input
+                  type="text" value={t.icon} onChange={(e) => setTaskField(t.id, "icon", e.target.value.slice(0, 4))}
+                  style={{ width: 42, textAlign: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: "6px 2px", color: "#fff", fontSize: 16, outline: "none" }}
+                />
+                <input
+                  type="text" value={t.title} onChange={(e) => setTaskField(t.id, "title", e.target.value)}
+                  style={{ flex: 1, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: "8px 10px", color: "#fff", fontSize: 12.5, outline: "none" }}
+                />
+              </div>
+            ))}
+          </Card>
+
+          <Card style={{ marginBottom: 16 }}>
+            <div style={{ fontWeight: 700, color: "#fff", fontSize: 13, marginBottom: 6 }}>Habits</div>
+            {config.habits.map((h) => (
+              <div key={h.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                <input
+                  type="text" value={h.icon} onChange={(e) => setHabitField(h.id, "icon", e.target.value.slice(0, 4))}
+                  style={{ width: 42, textAlign: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: "6px 2px", color: "#fff", fontSize: 16, outline: "none" }}
+                />
+                <input
+                  type="text" value={h.title} onChange={(e) => setHabitField(h.id, "title", e.target.value)}
+                  style={{ flex: 1, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: "8px 10px", color: "#fff", fontSize: 12.5, outline: "none" }}
+                />
+              </div>
+            ))}
+          </Card>
+
+          <Card style={{ marginBottom: 16 }}>
+            <div style={{ fontWeight: 700, color: "#fff", fontSize: 13, marginBottom: 6 }}>Quests</div>
+            {config.quests.map((q) => (
+              <div key={q.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                <input
+                  type="text" value={q.icon} onChange={(e) => setQuestField(q.id, "icon", e.target.value.slice(0, 4))}
+                  style={{ width: 42, textAlign: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: "6px 2px", color: "#fff", fontSize: 16, outline: "none" }}
+                />
+                <input
+                  type="text" value={q.title} onChange={(e) => setQuestField(q.id, "title", e.target.value)}
+                  style={{ flex: 1, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: "8px 10px", color: "#fff", fontSize: 12.5, outline: "none" }}
+                />
+              </div>
+            ))}
+          </Card>
+
+          <Card style={{ marginBottom: 16 }}>
+            <div style={{ fontWeight: 700, color: "#fff", fontSize: 13, marginBottom: 6 }}>Rewards</div>
+            {config.rewardsList.map((r) => (
+              <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.06)" }}>
+                <input
+                  type="text" value={r.icon} onChange={(e) => setRewardField(r.id, "icon", e.target.value.slice(0, 4))}
+                  style={{ width: 42, textAlign: "center", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: "6px 2px", color: "#fff", fontSize: 16, outline: "none" }}
+                />
+                <input
+                  type="text" value={r.title} onChange={(e) => setRewardField(r.id, "title", e.target.value)}
+                  style={{ flex: 1, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: "8px 10px", color: "#fff", fontSize: 12.5, outline: "none" }}
+                />
+              </div>
+            ))}
+          </Card>
+        </>
+      )}
+
+      <button
+        onClick={() => { if (window.confirm && window.confirm("Reset all customizations to default?")) { resetConfig(); } else if (!window.confirm) { resetConfig(); } }}
+        style={{
+          width: "100%", padding: "12px 0", borderRadius: 12, border: "1px solid rgba(255,90,90,0.3)",
+          background: "rgba(255,60,60,0.08)", color: "#ff6b6b", fontWeight: 600, fontSize: 13, cursor: "pointer", marginBottom: 20,
+        }}
+      >
+        Reset to Defaults
+      </button>
+    </div>
+  );
+}
+
+// ============ ROOT APP ============
+// XP required to reach the next level (mirrors the SQL helper function)
+function xpRequiredForLevel(level) {
+  return 100 + (level - 1) * 150 + (level - 1) * (level - 1) * 25;
+}
+
+function LifeQuestAppInner() {
+  const { config, updateConfig } = useConfig();
+  const [tasks, setTasks] = useState(config.tasks);
+  const [habits, setHabits] = useState(config.habits);
+  const [quests, setQuests] = useState(config.quests);
+  const [rewardsList, setRewardsList] = useState(config.rewardsList);
+  const [redeemedRewards, setRedeemedRewards] = useState([]);
+  const [profile, setProfile] = useState(config.profile);
+  const [mood, setMood] = useState(null);
+  const [active, setActive] = useState("home");
+  const [toast, setToast] = useState(null);
+  const [levelUp, setLevelUp] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+  const [xpHistory, setXpHistory] = useState([0, 0, 0, 0, 0, 0, 0]); // Mon..Sun this week
+
+  // keep local lists in sync if they're edited from elsewhere (e.g. initial Supabase load)
+  React.useEffect(() => { setTasks(config.tasks); }, [config.tasks]);
+  React.useEffect(() => { setHabits(config.habits); }, [config.habits]);
+  React.useEffect(() => { setQuests(config.quests); }, [config.quests]);
+  React.useEffect(() => { setRewardsList(config.rewardsList); }, [config.rewardsList]);
+  React.useEffect(() => { setProfile(config.profile); }, [config.profile]);
+
+  // Persist any local change back into shared config (which syncs to Supabase/local storage)
+  const persistField = (key, value) => {
+    updateConfig((cfg) => ({ ...cfg, [key]: value }));
+  };
+
+  const addXp = (amount) => {
+    setProfile((prev) => {
+      let { level, xp, xpToNext, points } = prev;
+      xp += amount;
+      points += Math.round(amount / 2); // gems earned alongside XP
+      let leveledUp = false;
+      while (xp >= xpToNext) {
+        xp -= xpToNext;
+        level += 1;
+        xpToNext = xpRequiredForLevel(level);
+        leveledUp = true;
+      }
+      const next = { ...prev, level, xp, xpToNext, points, xpProgressLabel: `${xp.toLocaleString()} / ${xpToNext.toLocaleString()} XP` };
+      persistField("profile", next);
+      if (leveledUp) setLevelUp(level);
+      return next;
+    });
+    const dayIdx = (new Date().getDay() + 6) % 7; // Mon=0..Sun=6
+    setXpHistory((prev) => prev.map((v, i) => (i === dayIdx ? v + amount : v)));
+  };
+
+  const completeTask = (id) => {
+    const task = tasks.find((t) => t.id === id);
+    if (!task || task.done) return;
+    const next = tasks.map((t) => (t.id === id ? { ...t, done: true } : t));
+    setTasks(next);
+    persistField("tasks", next);
+    setToast(task.xp);
+    addXp(task.xp);
+  };
+
+  const addTask = (newTask) => {
+    const next = [...tasks, newTask];
+    setTasks(next);
+    persistField("tasks", next);
+    setFeedback({ icon: "✅", text: "Task added" });
+  };
+
+  const toggleHabitDay = (habitId, dayIdx) => {
+    const next = habits.map((h) => {
+      if (h.id !== habitId) return h;
+      const days = h.days.map((d, i) => (i === dayIdx ? (d ? 0 : 1) : d));
+      const streak = days.reduce((acc, d, i) => {
+        // simple consecutive streak count ending at the last truthy day
+        return d ? acc + 1 : 0;
+      }, 0);
+      return { ...h, days, streak: days.filter(Boolean).length };
+    });
+    setHabits(next);
+    persistField("habits", next);
+  };
+
+  const addHabit = (newHabit) => {
+    const next = [...habits, newHabit];
+    setHabits(next);
+    persistField("habits", next);
+    setFeedback({ icon: "🔁", text: "Habit added" });
+  };
+
+  const addQuest = (newQuest) => {
+    const next = [...quests, newQuest];
+    setQuests(next);
+    persistField("quests", next);
+    setFeedback({ icon: "🗺️", text: "Quest created" });
+  };
+
+  const toggleQuestStep = (questId, stepIdx) => {
+    const next = quests.map((q) => {
+      if (q.id !== questId) return q;
+      const steps = (q.steps || []).map((s, i) => (i === stepIdx ? { ...s, done: !s.done } : s));
+      const doneCount = steps.filter((s) => s.done).length;
+      const progress = steps.length > 0 ? Math.round((doneCount / steps.length) * 100) : q.progress;
+      const justCompleted = progress === 100 && q.progress < 100;
+      if (justCompleted) {
+        setFeedback({ icon: "🏆", text: `${q.title} completed!` });
+        addXp(100);
+      }
+      return { ...q, steps, progress, sub: `${doneCount}/${steps.length} tasks` };
+    });
+    setQuests(next);
+    persistField("quests", next);
+  };
+
+  const addReward = (newReward) => {
+    const next = [...rewardsList, newReward];
+    setRewardsList(next);
+    persistField("rewardsList", next);
+    setFeedback({ icon: "🎁", text: "Reward added" });
+  };
+
+  const redeemReward = (reward) => {
+    if (profile.points < reward.cost) return;
+    setProfile((prev) => {
+      const next = { ...prev, points: prev.points - reward.cost };
+      persistField("profile", next);
+      return next;
+    });
+    setRedeemedRewards((prev) => [...prev, reward]);
+    setFeedback({ icon: "🎉", text: `Redeemed ${reward.title}!` });
+  };
+
+  // ---- Derived stats for the Rewards screen (all computed from real data, no mock numbers) ----
+  const tasksCompleted = tasks.filter((t) => t.done).length;
+  const xpEarned = xpHistory.reduce((a, b) => a + b, 0);
+  const bestStreak = habits.length > 0 ? Math.max(0, ...habits.map((h) => h.streak || 0)) : 0;
+  const categoryBreakdown = (() => {
+    const doneTasks = tasks.filter((t) => t.done);
+    if (doneTasks.length === 0) return [];
+    const counts = {};
+    doneTasks.forEach((t) => { counts[t.cat || "Other"] = (counts[t.cat || "Other"] || 0) + 1; });
+    const palette = { Study: "#8b3ce0", Health: "#3ecf6e", Other: "#f5a623", Fitness: "#3aa0f9" };
+    return Object.entries(counts).map(([label, count]) => ({
+      label, pct: Math.round((count / doneTasks.length) * 100), color: palette[label] || "#5e5b72",
+    }));
+  })();
+  const stats = { tasksCompleted, xpEarned, bestStreak, xpHistory, categoryBreakdown };
+
+  return (
+    <div
+      style={{
+        width: "100%", maxWidth: 400, margin: "0 auto", minHeight: 740,
+        background: "radial-gradient(ellipse 120% 60% at 50% 0%, #1a1030 0%, #060410 45%, #020204 100%)",
+        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+        display: "flex", flexDirection: "column", borderRadius: 32, overflow: "hidden",
+        position: "relative", boxShadow: "0 25px 70px rgba(0,0,0,0.6)",
+      }}
+    >
+      <style>{`
+        @keyframes popIn { from { opacity:0; transform: translate(-50%,-8px) scale(0.92);} to { opacity:1; transform: translate(-50%,0) scale(1);} }
+        @keyframes levelPop { from { opacity:0; transform: scale(0.7);} to { opacity:1; transform: scale(1);} }
+        * { box-sizing: border-box; }
+        button:focus-visible { outline: 2px solid #6d32e1; outline-offset: 2px; }
+        ::-webkit-scrollbar { display: none; }
+      `}</style>
+
+      {toast && <XpToast amount={toast} onDone={() => setToast(null)} />}
+      {levelUp && <LevelUpOverlay level={levelUp} onClose={() => setLevelUp(null)} />}
+      {feedback && <FeedbackToast icon={feedback.icon} text={feedback.text} onDone={() => setFeedback(null)} />}
+
+      <div style={{ flex: 1, overflowY: "auto" }}>
+        {active === "home" && <HomeScreen tasks={tasks} onCompleteTask={completeTask} onAddTask={addTask} mood={mood} onSelectMood={setMood} />}
+        {active === "quests" && <QuestsScreen onAddQuest={addQuest} onToggleQuestStep={toggleQuestStep} />}
+        {active === "habits" && <HabitsScreen habits={habits} onToggleDay={toggleHabitDay} onAddHabit={addHabit} />}
+        {active === "rewards" && (
+          <RewardsScreen
+            points={profile.points}
+            onRedeem={redeemReward}
+            onAddReward={addReward}
+            redeemedRewards={redeemedRewards}
+            stats={stats}
+          />
+        )}
+        {active === "profile" && <AvatarScreen onOpenSettings={() => setActive("settings")} />}
+        {active === "settings" && <SettingsScreen onBack={() => setActive("profile")} />}
+      </div>
+
+      <NavBar active={active} setActive={setActive} />
+    </div>
+  );
+}
+
+// ============ ONBOARDING ============
+const ONBOARDING_GOALS = [
+  { id: "health", label: "Health & Fitness", icon: "💪" },
+  { id: "study", label: "Study & Learning", icon: "📖" },
+  { id: "productivity", label: "Productivity & Work", icon: "💼" },
+  { id: "habits", label: "Habits & Discipline", icon: "🔁" },
+  { id: "balance", label: "A bit of everything", icon: "✨" },
+];
+
+function OnboardingScreen({ onComplete }) {
+  const [step, setStep] = React.useState(0);
+  const [name, setName] = React.useState("");
+  const [goals, setGoals] = React.useState([]);
+  const [habitTarget, setHabitTarget] = React.useState(3);
+
+  const toggleGoal = (id) => {
+    setGoals((prev) => (prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id]));
+  };
+
+  const next = () => setStep((s) => Math.min(2, s + 1));
+  const back = () => setStep((s) => Math.max(0, s - 1));
+
+  const finish = () => {
+    onComplete({ name: name.trim() || "there", goals, habitTarget });
+  };
+
+  return (
+    <div
+      style={{
+        width: "100%", maxWidth: 400, margin: "0 auto", minHeight: 740,
+        background: "radial-gradient(ellipse 120% 60% at 50% 0%, #1a1030 0%, #060410 45%, #020204 100%)",
+        fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif",
+        display: "flex", flexDirection: "column", borderRadius: 32, overflow: "hidden",
+        position: "relative", boxShadow: "0 25px 70px rgba(0,0,0,0.6)", padding: "28px 22px",
+      }}
+    >
+      <style>{`
+        @keyframes fadeSlideIn { from { opacity:0; transform: translateX(16px);} to { opacity:1; transform: translateX(0);} }
+        * { box-sizing: border-box; }
+      `}</style>
+
+      <div style={{ display: "flex", gap: 6, marginBottom: 30 }}>
+        {[0, 1, 2].map((i) => (
+          <div
+            key={i}
+            style={{
+              flex: 1, height: 4, borderRadius: 99,
+              background: i <= step ? "linear-gradient(90deg, #6d32e1, #3aa0f9)" : "rgba(255,255,255,0.1)",
+              transition: "background 0.3s ease",
+            }}
+          />
+        ))}
+      </div>
+
+      <div key={step} style={{ flex: 1, animation: "fadeSlideIn 0.35s ease" }}>
+        {step === 0 && (
+          <>
+            <div style={{ fontSize: 38, marginBottom: 14 }}>👋</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#fff", marginBottom: 8 }}>What's your name?</div>
+            <div style={{ fontSize: 13.5, color: "#8a87a0", marginBottom: 24, lineHeight: 1.5 }}>
+              We'll use this to personalize your quests.
+            </div>
+            <input
+              autoFocus
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Your name"
+              style={{
+                width: "100%", background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)",
+                borderRadius: 14, padding: "16px 16px", color: "#fff", fontSize: 16, outline: "none",
+              }}
+            />
+          </>
+        )}
+
+        {step === 1 && (
+          <>
+            <div style={{ fontSize: 38, marginBottom: 14 }}>🎯</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#fff", marginBottom: 8 }}>What brings you here?</div>
+            <div style={{ fontSize: 13.5, color: "#8a87a0", marginBottom: 24, lineHeight: 1.5 }}>
+              Pick as many as you like — this shapes your home screen.
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {ONBOARDING_GOALS.map((g) => {
+                const selected = goals.includes(g.id);
+                return (
+                  <button
+                    key={g.id}
+                    onClick={() => toggleGoal(g.id)}
+                    style={{
+                      display: "flex", alignItems: "center", gap: 12, padding: "14px 16px", borderRadius: 14,
+                      border: selected ? "1.5px solid #8d52ff" : "1px solid rgba(255,255,255,0.1)",
+                      background: selected ? "rgba(141,82,255,0.12)" : "rgba(255,255,255,0.04)",
+                      cursor: "pointer", transition: "all 0.18s ease", textAlign: "left",
+                    }}
+                  >
+                    <span style={{ fontSize: 20 }}>{g.icon}</span>
+                    <span style={{ color: "#fff", fontSize: 14, fontWeight: 600, flex: 1 }}>{g.label}</span>
+                    {selected && <Check size={16} color="#8d52ff" strokeWidth={3} />}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {step === 2 && (
+          <>
+            <div style={{ fontSize: 38, marginBottom: 14 }}>🔁</div>
+            <div style={{ fontSize: 22, fontWeight: 800, color: "#fff", marginBottom: 8 }}>How many habits do you want to track?</div>
+            <div style={{ fontSize: 13.5, color: "#8a87a0", marginBottom: 28, lineHeight: 1.5 }}>
+              Don't worry, you can always add more later.
+            </div>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 24, marginBottom: 10 }}>
+              <button
+                onClick={() => setHabitTarget((v) => Math.max(1, v - 1))}
+                style={{ width: 44, height: 44, borderRadius: 99, border: "1px solid rgba(255,255,255,0.15)", background: "rgba(255,255,255,0.06)", color: "#fff", fontSize: 20, cursor: "pointer" }}
+              >
+                −
+              </button>
+              <div style={{ fontSize: 44, fontWeight: 800, color: "#fff", minWidth: 60, textAlign: "center" }}>{habitTarget}</div>
+              <button
+                onClick={() => setHabitTarget((v) => Math.min(10, v + 1))}
+                style={{ width: 44, height: 44, borderRadius: 99, border: "1px solid rgba(255,255,255,0.15)", background: "rgba(255,255,255,0.06)", color: "#fff", fontSize: 20, cursor: "pointer" }}
+              >
+                +
+              </button>
+            </div>
+            <div style={{ textAlign: "center", color: "#8a87a0", fontSize: 12.5 }}>habits at a time</div>
+          </>
+        )}
+      </div>
+
+      <div style={{ display: "flex", gap: 10, marginTop: 20 }}>
+        {step > 0 && (
+          <button
+            onClick={back}
+            style={{
+              padding: "15px 22px", borderRadius: 14, border: "1px solid rgba(255,255,255,0.12)",
+              background: "rgba(255,255,255,0.04)", color: "#cfc9e0", fontWeight: 600, fontSize: 14, cursor: "pointer",
+            }}
+          >
+            Back
+          </button>
+        )}
+        <button
+          onClick={step === 2 ? finish : next}
+          disabled={step === 0 && !name.trim()}
+          style={{
+            flex: 1, padding: "15px 0", borderRadius: 14, border: "none",
+            background: step === 0 && !name.trim() ? "rgba(255,255,255,0.08)" : "linear-gradient(90deg, #6d32e1, #3aa0f9)",
+            color: step === 0 && !name.trim() ? "#6b6878" : "#fff", fontWeight: 700, fontSize: 14.5,
+            cursor: step === 0 && !name.trim() ? "default" : "pointer",
+          }}
+        >
+          {step === 2 ? "Let's go! 🚀" : "Continue"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const STORAGE_KEY = "life-quest-config-v1";
+
+function LifeQuestApp() {
+  const [config, setConfigState] = React.useState(defaultConfig);
+  const [loaded, setLoaded] = React.useState(false);
+  const [syncStatus, setSyncStatus] = React.useState("connecting"); // connecting | online | offline
+
+  // local fallback cache (works even if Supabase/network is unreachable, e.g. in this preview)
+  const loadLocalCache = async () => {
+    try {
+      if (window.storage && window.storage.get) {
+        const result = await window.storage.get(STORAGE_KEY, false);
+        if (result && result.value) return JSON.parse(result.value);
+      }
+    } catch (e) { /* nothing cached yet */ }
+    return null;
+  };
+  const saveLocalCache = (cfg) => {
+    if (window.storage && window.storage.set) {
+      window.storage.set(STORAGE_KEY, JSON.stringify(cfg), false).catch((e) =>
+        console.error("Local cache save failed:", e)
+      );
+    }
+  };
+
+  const mergeOverDefaults = (saved) => ({
+    ...defaultConfig,
+    ...saved,
+    colors: { ...defaultConfig.colors, ...(saved.colors || {}) },
+    titles: { ...defaultConfig.titles, ...(saved.titles || {}) },
+    profile: { ...defaultConfig.profile, ...(saved.profile || {}) },
+  });
+
+  React.useEffect(() => {
+    (async () => {
+      // 1) Try to connect to Supabase with anonymous auth
+      try {
+        await supa.ensureSession();
+        const rows = await supa.select("app_config", `user_id=eq.${supa.userId}&select=config`);
+        if (rows && rows.length > 0 && rows[0].config && Object.keys(rows[0].config).length > 0) {
+          const merged = mergeOverDefaults(rows[0].config);
+          setConfigState(merged);
+          saveLocalCache(merged); // keep local cache fresh too
+        } else {
+          // no row yet — try local cache, else use defaults, then create the row remotely
+          const cached = await loadLocalCache();
+          const initial = cached ? mergeOverDefaults(cached) : cloneConfig(defaultConfig);
+          setConfigState(initial);
+          await supa.upsert("app_config", [{ user_id: supa.userId, config: initial }], "user_id");
+        }
+        setSyncStatus("online");
+      } catch (e) {
+        console.error("Supabase unavailable, falling back to local storage:", e);
+        // 2) Fall back entirely to local cache if Supabase/network isn't reachable
+        const cached = await loadLocalCache();
+        setConfigState(cached ? mergeOverDefaults(cached) : cloneConfig(defaultConfig));
+        setSyncStatus("offline");
+      } finally {
+        setLoaded(true);
+      }
+    })();
+  }, []);
+
+  const persist = React.useCallback((newConfig) => {
+    saveLocalCache(newConfig); // always cache locally first (instant, reliable)
+    if (syncStatus !== "offline" && supa.userId) {
+      supa.upsert("app_config", [{ user_id: supa.userId, config: newConfig }], "user_id").catch((e) => {
+        console.error("Remote save failed, will rely on local cache:", e);
+      });
+    }
+  }, [syncStatus]);
+
+  const updateConfig = React.useCallback((updater) => {
+    setConfigState((prev) => {
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      persist(next);
+      return next;
+    });
+  }, [persist]);
+
+  const resetConfig = React.useCallback(() => {
+    const fresh = cloneConfig(defaultConfig);
+    setConfigState(fresh);
+    persist(fresh);
+  }, [persist]);
+
+  if (!loaded) {
+    return (
+      <div style={{ width: "100%", maxWidth: 400, margin: "0 auto", minHeight: 740, background: "#020204", display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 32 }}>
+        <div style={{ color: "#8a87a0", fontSize: 13 }}>Loading...</div>
+      </div>
+    );
+  }
+
+  if (!config.onboarded) {
+    const handleOnboardingComplete = ({ name, goals, habitTarget }) => {
+      updateConfig((cfg) => ({
+        ...cfg,
+        onboarded: true,
+        profile: { ...cfg.profile, name, goals, habitTarget },
+      }));
+    };
+    return <OnboardingScreen onComplete={handleOnboardingComplete} />;
+  }
+
+  return (
+    <ConfigContext.Provider value={{ config, updateConfig, resetConfig, syncStatus }}>
+      <LifeQuestAppInner />
+    </ConfigContext.Provider>
+  );
+}
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<LifeQuestApp />);
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "Life Quest",
+  "short_name": "Life Quest",
+  "description": "Gamified habit and quest tracker",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#020204",
+  "theme_color": "#020204",
+  "orientation": "portrait",
+  "icons": []
+}
